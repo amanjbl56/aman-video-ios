@@ -45,7 +45,7 @@
 		<string>_http._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Aman Video gebruikt je lokale netwerk om video via AirPlay naar je smart tv of Apple TV te streamen.</string>
+	<string>Aman Video gebruikt je lokale netwerk om video via AirPlay of DLNA naar je smart tv te streamen en om via Wi-Fi Transfer video's vanaf je computer of een andere telefoon te ontvangen.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Aman Video heeft toegang tot je foto's nodig om video's te importeren die je zelf kiest.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

@@ -2,6 +2,14 @@ import Foundation
 import SwiftUI
 import UIKit
 
+// MARK: - Map in de bibliotheek
+
+struct VideoFolder: Identifiable, Codable, Equatable {
+    let id: UUID
+    var name: String
+    var createdAt: Date
+}
+
 // MARK: - Video-item in de bibliotheek
 
 struct VideoItem: Identifiable, Codable, Equatable {
@@ -17,6 +25,9 @@ struct VideoItem: Identifiable, Codable, Equatable {
     var subtitleFileName: String?
     var subtitle2FileName: String?
     var watched: Bool
+    /// Map waarin de video staat; nil = Library (root).
+    /// Optioneel zodat v1-library.json (zonder dit veld) blijft decoderen.
+    var folderID: UUID?
 
     var resolutionText: String? {
         guard width > 0, height > 0 else { return nil }
@@ -40,12 +51,14 @@ struct VideoItem: Identifiable, Codable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, title, fileName, dateAdded, duration, fileSize
         case width, height, lastPosition, subtitleFileName, subtitle2FileName, watched
+        case folderID
     }
 
     init(id: UUID, title: String, fileName: String, dateAdded: Date,
          duration: Double, fileSize: Int64, width: Int, height: Int,
          lastPosition: Double, subtitleFileName: String?,
-         subtitle2FileName: String? = nil, watched: Bool = false) {
+         subtitle2FileName: String? = nil, watched: Bool = false,
+         folderID: UUID? = nil) {
         self.id = id
         self.title = title
         self.fileName = fileName
@@ -58,6 +71,7 @@ struct VideoItem: Identifiable, Codable, Equatable {
         self.subtitleFileName = subtitleFileName
         self.subtitle2FileName = subtitle2FileName
         self.watched = watched
+        self.folderID = folderID
     }
 
     init(from decoder: Decoder) throws {
@@ -74,6 +88,23 @@ struct VideoItem: Identifiable, Codable, Equatable {
         subtitleFileName = try container.decodeIfPresent(String.self, forKey: .subtitleFileName)
         subtitle2FileName = try container.decodeIfPresent(String.self, forKey: .subtitle2FileName)
         watched = try container.decodeIfPresent(Bool.self, forKey: .watched) ?? false
+        // Ontbreekt in v1-data: dan staat de video in de Library (root).
+        folderID = try container.decodeIfPresent(UUID.self, forKey: .folderID)
+    }
+
+    /// True als de titel alleen een UUID is (bv. "0D86297C-…-66C333C69E54"
+    /// of met extensie "0D86297C-….mov"), zoals Foto's/Bestanden die soms
+    /// als bestandsnaam meegeven. Zulke titels worden vervangen door een
+    /// leesbare naam op basis van de importdatum.
+    var hasUUIDTitle: Bool {
+        Self.isUUIDTitle(title)
+    }
+
+    static func isUUIDTitle(_ title: String) -> Bool {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if UUID(uuidString: trimmed) != nil { return true }
+        let withoutExtension = (trimmed as NSString).deletingPathExtension
+        return withoutExtension != trimmed && UUID(uuidString: withoutExtension) != nil
     }
 }
 
@@ -211,21 +242,52 @@ enum SubtitlePositionChoice: String, CaseIterable, Identifiable {
     }
 }
 
+/// Sorteervolgorde: Name / Date / Size / Duration, elk Ascending en
+/// Descending. De raw values zijn nog die van v1 ("nieuwste", "titel", …)
+/// zodat een bewaarde voorkeur blijft werken:
+/// titel = Name Ascending, titelOmgekeerd = Name Descending,
+/// oudste = Date Ascending, nieuwste = Date Descending,
+/// grootteKleinste = Size Ascending, grootte = Size Descending,
+/// duurKortste = Duration Ascending, duur = Duration Descending.
 enum SortOrder: String, CaseIterable, Identifiable {
     case nieuwste, oudste, titel, titelOmgekeerd, duur, duurKortste, grootte, grootteKleinste
     var id: String { rawValue }
-    var label: String {
+
+    /// Veld waarop gesorteerd wordt: "Name", "Date", "Size" of "Duration".
+    var fieldLabel: String {
         switch self {
-        case .nieuwste: return "Nieuwste eerst"
-        case .oudste: return "Oudste eerst"
-        case .titel: return "Titel (A–Z)"
-        case .titelOmgekeerd: return "Titel (Z–A)"
-        case .duur: return "Duur (langste eerst)"
-        case .duurKortste: return "Duur (kortste eerst)"
-        case .grootte: return "Grootte (grootste eerst)"
-        case .grootteKleinste: return "Grootte (kleinste eerst)"
+        case .titel, .titelOmgekeerd: return "Name"
+        case .nieuwste, .oudste: return "Date"
+        case .grootte, .grootteKleinste: return "Size"
+        case .duur, .duurKortste: return "Duration"
         }
     }
+
+    var isAscending: Bool {
+        switch self {
+        case .titel, .oudste, .grootteKleinste, .duurKortste: return true
+        case .titelOmgekeerd, .nieuwste, .grootte, .duur: return false
+        }
+    }
+
+    var directionLabel: String { isAscending ? "Ascending" : "Descending" }
+
+    var label: String { "\(fieldLabel) · \(directionLabel)" }
+
+    /// De vier sorteervelden in menuvolgorde, elk met Ascending/Descending.
+    static let fieldOptions: [SortFieldOption] = [
+        SortFieldOption(field: "Name", ascending: .titel, descending: .titelOmgekeerd),
+        SortFieldOption(field: "Date", ascending: .oudste, descending: .nieuwste),
+        SortFieldOption(field: "Size", ascending: .grootteKleinste, descending: .grootte),
+        SortFieldOption(field: "Duration", ascending: .duurKortste, descending: .duur)
+    ]
+}
+
+struct SortFieldOption: Identifiable {
+    var field: String
+    var ascending: SortOrder
+    var descending: SortOrder
+    var id: String { field }
 }
 
 enum AccentChoice: String, CaseIterable, Identifiable {
@@ -479,6 +541,7 @@ final class AppSettings: ObservableObject {
 
 enum Format {
     static func fileSize(_ bytes: Int64) -> String {
+        if bytes <= 0 { return "0 KB" }
         let gb = Double(bytes) / 1_000_000_000.0
         if gb >= 1 {
             return String(format: "%.1f GB", gb).replacingOccurrences(of: ".", with: ",")
@@ -511,6 +574,14 @@ enum Format {
         formatter.locale = Locale(identifier: "nl_NL")
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
+        return formatter.string(from: date)
+    }
+
+    /// Datum + tijd, bv. "1 jan 2027 19:38" (voor leesbare videotitels).
+    static func dateTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "nl_NL")
+        formatter.dateFormat = "d MMM yyyy HH:mm"
         return formatter.string(from: date)
     }
 

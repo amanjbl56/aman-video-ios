@@ -9,6 +9,7 @@ struct SettingsView: View {
     @EnvironmentObject private var engine: PlayerEngine
 
     @State private var showURLImport = false
+    @State private var showWiFiTransfer = false
     @State private var remotePlayback: RemotePlayback?
 
     var body: some View {
@@ -156,12 +157,18 @@ struct SettingsView: View {
                         SettingsRow(icon: "link", color: .purple,
                                     title: "URL", value: "")
                     }
-                    // Extra Aman-optie (ná de exacte INTEGRATION-rij)
+                    // Extra Aman-opties (ná de exacte INTEGRATION-rij)
                     NavigationLink {
                         SmartTVSettingsView()
                     } label: {
                         SettingsRow(icon: "tv.fill", color: .indigo,
                                     title: "Smart TV", value: "AirPlay + DLNA")
+                    }
+                    Button {
+                        showWiFiTransfer = true
+                    } label: {
+                        SettingsRow(icon: "wifi", color: .blue,
+                                    title: "Wi-Fi Transfer", value: "Via browser")
                     }
                 } header: {
                     Text("INTEGRATION")
@@ -172,7 +179,7 @@ struct SettingsView: View {
                         InfoSettingsView()
                     } label: {
                         SettingsRow(icon: "info.circle.fill", color: .teal,
-                                    title: "About", value: "Version 1.0")
+                                    title: "About", value: "Version 2.0")
                     }
                 } header: {
                     Text("ABOUT")
@@ -188,6 +195,9 @@ struct SettingsView: View {
                         Task { await store.downloadVideo(from: url) }
                     }
                 )
+            }
+            .sheet(isPresented: $showWiFiTransfer) {
+                WiFiTransferView(store: store, folderID: nil)
             }
             .fullScreenCover(item: $remotePlayback) { remote in
                 PlayerView(engine: engine)
@@ -633,7 +643,7 @@ struct InfoSettingsView: View {
         List {
             Section {
                 LabeledContent("App", value: "Aman Video Player")
-                LabeledContent("Version", value: "1.0 (build 1)")
+                LabeledContent("Version", value: "2.0 (build 2)")
             }
 
             Section {

@@ -134,7 +134,7 @@ struct PlayerView: View {
                 )
                 .allowsHitTesting(false)
 
-                subtitleOverlay
+                subtitleOverlay(size: geometry.size)
 
                 if let indicatorText = indicatorText {
                     HStack(spacing: 8) {
@@ -153,17 +153,17 @@ struct PlayerView: View {
                 }
 
                 if controlsVisible {
-                    controlsOverlay
+                    controlsOverlay(size: geometry.size)
                         .transition(.opacity)
                 }
 
                 if showPlaybackPanel {
-                    panelContainer {
+                    panelContainer(size: geometry.size) {
                         playbackPanel
                     }
                 }
                 if showTracksPanel {
-                    panelContainer {
+                    panelContainer(size: geometry.size) {
                         tracksPanel
                     }
                 }
@@ -233,7 +233,20 @@ struct PlayerView: View {
         return Array(candidates.prefix(1))
     }
 
-    private var subtitleOverlay: some View {
+    // Compacte breedte (portret-telefoon / smalle split view): de
+    // onderbalk stapelt dan scrubber boven de knoppenrij, zoals in de
+    // referentie. Breder (landschap) staat alles op één rij.
+    private func isCompactWidth(_ size: CGSize) -> Bool {
+        size.width < 620
+    }
+
+    /// Hoogte die de onderbalk (incl. ondermarge) inneemt; gebruikt om
+    /// ondertitels en panelen vrij van de bediening te houden.
+    private func bottomBarHeight(_ size: CGSize) -> CGFloat {
+        isCompactWidth(size) ? 140 : 78
+    }
+
+    private func subtitleOverlay(size: CGSize) -> some View {
         VStack {
             Spacer()
             VStack(spacing: 6) {
@@ -253,21 +266,19 @@ struct PlayerView: View {
                 }
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, settings.subtitlePosition.bottomPadding + (controlsVisible ? 56 : 0))
+            .padding(.bottom, settings.subtitlePosition.bottomPadding
+                     + (controlsVisible ? bottomBarHeight(size) : 0))
         }
         .allowsHitTesting(false)
     }
 
     // MARK: - Bediening (glazen pillen)
 
-    private var glassPill: Color {
-        Color.white.opacity(0.14)
-    }
-
-    private var controlsOverlay: some View {
-        VStack(spacing: 0) {
+    private func controlsOverlay(size: CGSize) -> some View {
+        let compact = isCompactWidth(size)
+        return VStack(spacing: 0) {
             // Bovenbalk: X links, acties rechts (PiP rechtsboven)
-            HStack(spacing: 12) {
+            HStack(spacing: compact ? 8 : 12) {
                 circleButton(icon: "xmark") {
                     dismiss()
                 }
@@ -275,8 +286,10 @@ struct PlayerView: View {
                     .font(.headline)
                     .foregroundStyle(.white)
                     .lineLimit(1)
+                    .truncationMode(.tail)
                     .shadow(color: .black.opacity(0.5), radius: 4)
-                Spacer()
+                    .layoutPriority(-1)
+                Spacer(minLength: 4)
 
                 Menu {
                     Button {
@@ -300,9 +313,8 @@ struct PlayerView: View {
                         scheduleHide()
                     }
                     AirPlayButton()
-                        .frame(width: 42, height: 42)
-                        .background(glassPill, in: Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                        .frame(width: 44, height: 44)
+                        .glassBackground(Circle())
                 }
 
                 if engine.isPiPSupported {
@@ -317,85 +329,110 @@ struct PlayerView: View {
 
             Spacer()
 
-            // Onderin: glazen pillen
-            HStack(spacing: 10) {
-                // −skip / play-pauze / +skip in één pil
-                HStack(spacing: 18) {
-                    Button {
-                        engine.skip(by: -settings.skipInterval)
-                        showIndicator("−\(Int(settings.skipInterval)) s", icon: "gobackward")
-                        Haptics.tap(enabled: settings.haptics)
+            // Onderin: glazen pillen. Portret: scrubber volle breedte
+            // boven de knoppenrij (links transport, rechts panelen),
+            // zodat niets elkaar overlapt of wordt samengedrukt.
+            // Landschap: alles op één rij.
+            if compact {
+                VStack(spacing: 10) {
+                    ScrubberPill(engine: engine, accent: settings.accent.color) {
                         scheduleHide()
-                    } label: {
-                        Image(systemName: skipIcon(backward: true))
-                            .font(.title3)
-                            .foregroundStyle(.white)
                     }
-                    Button {
-                        engine.togglePlayPause()
-                        Haptics.tap(enabled: settings.haptics)
-                        scheduleHide()
-                    } label: {
-                        Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title2)
-                            .foregroundStyle(.white)
-                    }
-                    Button {
-                        engine.skip(by: settings.skipInterval)
-                        showIndicator("+\(Int(settings.skipInterval)) s", icon: "goforward")
-                        Haptics.tap(enabled: settings.haptics)
-                        scheduleHide()
-                    } label: {
-                        Image(systemName: skipIcon(backward: false))
-                            .font(.title3)
-                            .foregroundStyle(.white)
+                    HStack(spacing: 10) {
+                        transportPill
+                        Spacer(minLength: 8)
+                        panelsPill
                     }
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 13)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
-                .environment(\.colorScheme, .dark)
-
-                // Scrub-pil
-                ScrubberPill(engine: engine) {
-                    scheduleHide()
-                }
-
-                // Panelen-pil rechts
-                HStack(spacing: 18) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showTracksPanel.toggle()
-                            showPlaybackPanel = false
-                        }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
+            } else {
+                HStack(spacing: 10) {
+                    transportPill
+                    ScrubberPill(engine: engine, accent: settings.accent.color) {
                         scheduleHide()
-                    } label: {
-                        Image(systemName: "captions.bubble")
-                            .font(.title3)
-                            .foregroundStyle(showTracksPanel ? settings.accent.color : .white)
                     }
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showPlaybackPanel.toggle()
-                            showTracksPanel = false
-                        }
-                        scheduleHide()
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.title3)
-                            .foregroundStyle(showPlaybackPanel ? settings.accent.color : .white)
-                    }
+                    panelsPill
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 13)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
-                .environment(\.colorScheme, .dark)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
         }
+    }
+
+    // −skip / play-pauze / +skip in één pil, elk met 44pt raakvlak.
+    private var transportPill: some View {
+        HStack(spacing: 2) {
+            pillButton(icon: skipIcon(backward: true), font: .title3, label: "Skip back") {
+                engine.skip(by: -settings.skipInterval)
+                showIndicator("−\(Int(settings.skipInterval)) s", icon: "gobackward")
+                Haptics.tap(enabled: settings.haptics)
+                scheduleHide()
+            }
+            pillButton(icon: engine.isPlaying ? "pause.fill" : "play.fill",
+                       font: .title2, width: 52,
+                       label: engine.isPlaying ? "Pause" : "Play") {
+                engine.togglePlayPause()
+                Haptics.tap(enabled: settings.haptics)
+                scheduleHide()
+            }
+            .animation(.easeInOut(duration: 0.15), value: engine.isPlaying)
+            pillButton(icon: skipIcon(backward: false), font: .title3, label: "Skip forward") {
+                engine.skip(by: settings.skipInterval)
+                showIndicator("+\(Int(settings.skipInterval)) s", icon: "goforward")
+                Haptics.tap(enabled: settings.haptics)
+                scheduleHide()
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .glassBackground(Capsule())
+        .environment(\.colorScheme, .dark)
+    }
+
+    // Sporen- en playback-paneel rechts.
+    private var panelsPill: some View {
+        HStack(spacing: 2) {
+            pillButton(icon: "captions.bubble", font: .title3, label: "Tracks",
+                       tint: showTracksPanel ? settings.accent.color : .white,
+                       highlighted: showTracksPanel) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showTracksPanel.toggle()
+                    showPlaybackPanel = false
+                }
+                scheduleHide()
+            }
+            pillButton(icon: "slider.horizontal.3", font: .title3, label: "Playback",
+                       tint: showPlaybackPanel ? settings.accent.color : .white,
+                       highlighted: showPlaybackPanel) {
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    showPlaybackPanel.toggle()
+                    showTracksPanel = false
+                }
+                scheduleHide()
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .glassBackground(Capsule())
+        .environment(\.colorScheme, .dark)
+    }
+
+    private func pillButton(icon: String, font: Font, width: CGFloat = 44,
+                            label: String, tint: Color = .white,
+                            highlighted: Bool = false,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(font)
+                .foregroundStyle(tint)
+                .frame(width: width, height: 44)
+                .background(highlighted ? Color.white.opacity(0.18) : Color.clear,
+                            in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle())
+        .accessibilityLabel(label)
     }
 
     private func skipIcon(backward: Bool) -> String {
@@ -411,9 +448,8 @@ struct PlayerView: View {
         Image(systemName: icon)
             .font(.body.weight(.semibold))
             .foregroundStyle(tint)
-            .frame(width: 42, height: 42)
-            .background(.ultraThinMaterial, in: Circle())
-            .overlay(Circle().stroke(Color.white.opacity(0.18), lineWidth: 1))
+            .frame(width: 44, height: 44)
+            .glassBackground(Circle())
             .environment(\.colorScheme, .dark)
     }
 
@@ -421,26 +457,41 @@ struct PlayerView: View {
         Button(action: action) {
             circleLabel(icon: icon, tint: tint)
         }
+        .buttonStyle(GlassPressStyle())
     }
 
     // MARK: - Panelen (glazen kaart rechts)
 
-    private func panelContainer<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        HStack {
-            Spacer()
+    // Paneel rechts, altijd volledig binnen het veilige gebied:
+    // onder de bovenbalk en bóven de onderbalk, zodat het de
+    // bediening nooit overlapt. De inhoud scrollt binnen het paneel
+    // (ook Import Subtitles blijft zo altijd bereikbaar).
+    private func panelContainer<Content: View>(size: CGSize,
+                                               @ViewBuilder content: () -> Content) -> some View {
+        let topReserve: CGFloat = 62
+        let bottomReserve = bottomBarHeight(size) + 10
+        let maxHeight = max(size.height - topReserve - bottomReserve, 160)
+        let width = min(340, max(size.width - 28, 240))
+        return HStack {
+            Spacer(minLength: 14)
             ScrollView {
                 content()
-                    .padding(18)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 6)
+                    .padding(.bottom, 20)
             }
-            .frame(width: 330)
-            .frame(maxHeight: .infinity)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .scrollIndicators(.visible)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: width)
+            .frame(maxHeight: maxHeight)
+            .glassBackground(RoundedRectangle(cornerRadius: 24, style: .continuous))
             .environment(\.colorScheme, .dark)
             .padding(.trailing, 14)
-            .padding(.vertical, 64)
+            .padding(.top, topReserve)
+            .padding(.bottom, bottomReserve)
             .transition(.move(edge: .trailing).combined(with: .opacity))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
 
     private func panelSectionTitle(_ title: String) -> some View {
@@ -706,13 +757,8 @@ struct PlayerView: View {
     private var tracksPanel: some View {
         VStack(alignment: .leading, spacing: 4) {
             panelSectionTitle("Video")
-            HStack(spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(settings.accent.color)
-                Text(engine.videoInfoText.isEmpty ? "Video" : engine.videoInfoText)
-                    .foregroundStyle(.white)
-            }
-            .padding(.vertical, 6)
+            trackRow(name: engine.videoInfoText.isEmpty ? "Video" : engine.videoInfoText,
+                     detail: "", selected: true) {}
 
             panelSectionTitle("Audio")
             trackRow(name: "Off", detail: "", selected: engine.selectedAudioIndex < 0) {
@@ -761,52 +807,77 @@ struct PlayerView: View {
             }
 
             if engine.currentItem != nil {
-                Button {
+                importRow(title: "Import Subtitles", icon: "square.and.arrow.down") {
                     subtitleImportSecond = false
-                } label: {
-                    Label("Import Subtitles", systemImage: "square.and.arrow.down")
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
                 }
-                Button {
+                importRow(title: "Import Second Subtitle", icon: "captions.bubble") {
                     subtitleImportSecond = true
-                } label: {
-                    Label("Import Second Subtitle", systemImage: "captions.bubble")
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
                 }
                 Toggle(isOn: $settings.dualSubtitles) {
                     Text("Dual Subtitles")
                         .foregroundStyle(.white)
                 }
                 .tint(settings.accent.color)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
             }
             }
         }
     }
 
+    // Elke spoor-rij heeft exact dezelfde opbouw: een vaste
+    // vinkje-kolom van 22pt (leeg als niet gekozen, zodat "Off"
+    // precies even ver inspringt als bv. "Audio 1"), daarna naam
+    // en detail op dezelfde x-positie, min. 44pt hoog.
     private func trackRow(name: String, detail: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
+                    .font(.body)
                     .foregroundStyle(selected ? settings.accent.color : Color.clear)
+                    .frame(width: 22, height: 22)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name)
                         .foregroundStyle(.white)
+                        .lineLimit(2)
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .frame(minHeight: 44)
+            .background(selected ? Color.white.opacity(0.08) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+    }
+
+    // Import-rij met het icoon in dezelfde kolom als het vinkje,
+    // zodat de tekst uitlijnt met de spoor-namen erboven.
+    private func importRow(title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 22, height: 22)
+                Text(title)
+                    .foregroundStyle(.white)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Screenshot
@@ -1164,53 +1235,165 @@ struct PlayerView: View {
     }
 }
 
+// MARK: - Glazen achtergrond + druk-animatie
+//
+// Eén gedeelde glas-stijl voor pillen, cirkelknoppen en panelen:
+// ultraThinMaterial, lichte witte waas, subtiele rand (boven iets
+// helderder) en een zachte schaduw onder de vorm zelf — niet onder
+// de tekst/iconen. Statisch materiaal, geen blur-animaties.
+
+private struct GlassBackground<S: Shape>: ViewModifier {
+    var shape: S
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                ZStack {
+                    shape
+                        .fill(.ultraThinMaterial)
+                        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+                    shape.fill(Color.white.opacity(0.06))
+                }
+            }
+            .overlay {
+                shape.stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.30), Color.white.opacity(0.10)],
+                        startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1)
+            }
+    }
+}
+
+extension View {
+    fileprivate func glassBackground<S: Shape>(_ shape: S) -> some View {
+        modifier(GlassBackground(shape: shape))
+    }
+}
+
+/// Korte, soepele indruk-animatie voor de glazen knoppen.
+private struct GlassPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 // MARK: - Scrub-pil (observeert alleen de klok)
+//
+// Alleen deze pil observeert PlayerClock (4 updates/sec), dus de
+// speeltijd hertekent nooit het hele scherm. De engine wordt bewust
+// níet geobserveerd: alleen als referentie gebruikt om te seeken.
+// Eigen track met duidelijke thumb en 30pt hoog raakvlak (tikken
+// springt, slepen scrubt), huidige tijd links, resterende tijd
+// rechts — zoals in de referentie onder de track.
 
 private struct ScrubberPill: View {
-    @ObservedObject var engine: PlayerEngine
-    @ObservedObject private var clock: PlayerClock
+    let engine: PlayerEngine
+    var accent: Color
     var onInteraction: () -> Void
+    @ObservedObject private var clock: PlayerClock
 
     @State private var scrubValue: Double = 0
     @State private var isScrubbing = false
 
-    init(engine: PlayerEngine, onInteraction: @escaping () -> Void) {
-        _engine = ObservedObject(wrappedValue: engine)
-        _clock = ObservedObject(wrappedValue: engine.clock)
+    init(engine: PlayerEngine, accent: Color, onInteraction: @escaping () -> Void) {
+        self.engine = engine
+        self.accent = accent
         self.onInteraction = onInteraction
+        _clock = ObservedObject(wrappedValue: engine.clock)
+    }
+
+    private var displayedTime: Double {
+        isScrubbing ? scrubValue : clock.currentTime
+    }
+
+    private var progress: Double {
+        guard clock.duration > 0 else { return 0 }
+        return min(max(displayedTime / clock.duration, 0), 1)
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(Format.duration(isScrubbing ? scrubValue : clock.currentTime))
-                .font(.caption.bold().monospacedDigit())
-                .foregroundStyle(.white)
-            Slider(
-                value: Binding(
-                    get: { isScrubbing ? scrubValue : clock.currentTime },
-                    set: { scrubValue = $0 }
-                ),
-                in: 0...max(clock.duration, 1)
-            ) { editing in
-                if editing {
-                    isScrubbing = true
-                    scrubValue = clock.currentTime
-                } else {
-                    isScrubbing = false
-                    engine.seek(to: scrubValue)
-                }
-                onInteraction()
+        VStack(spacing: 1) {
+            track
+            HStack {
+                Text(Format.duration(displayedTime))
+                    .font(.caption.bold().monospacedDigit())
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(clock.duration > 0
+                     ? "−\(Format.duration(max(clock.duration - displayedTime, 0)))"
+                     : Format.duration(0))
+                    .font(.caption.bold().monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.85))
             }
-            .tint(.white)
-            Text(Format.duration(clock.duration))
-                .font(.caption.bold().monospacedDigit())
-                .foregroundStyle(.white.opacity(0.85))
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+        .padding(.top, 7)
+        .padding(.bottom, 9)
+        .frame(maxWidth: .infinity)
+        .glassBackground(Capsule())
         .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Seek")
+        .accessibilityValue("\(Format.duration(displayedTime)) of \(Format.duration(clock.duration))")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                engine.seek(to: clock.currentTime + 10)
+            case .decrement:
+                engine.seek(to: clock.currentTime - 10)
+            @unknown default:
+                break
+            }
+            onInteraction()
+        }
+    }
+
+    private var track: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let thumb: CGFloat = isScrubbing ? 20 : 16
+            let trackHeight: CGFloat = isScrubbing ? 7 : 5
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(height: trackHeight)
+                Capsule()
+                    .fill(accent)
+                    .frame(width: max(progress * width, trackHeight),
+                           height: trackHeight)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumb, height: thumb)
+                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                    .offset(x: progress * max(width - thumb, 0))
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard clock.duration > 0, width > 0 else { return }
+                        if !isScrubbing {
+                            isScrubbing = true
+                            onInteraction()
+                        }
+                        let fraction = min(max(value.location.x / width, 0), 1)
+                        scrubValue = fraction * clock.duration
+                    }
+                    .onEnded { _ in
+                        guard isScrubbing else { return }
+                        isScrubbing = false
+                        engine.seek(to: scrubValue)
+                        onInteraction()
+                    }
+            )
+            .animation(.easeOut(duration: 0.15), value: isScrubbing)
+        }
+        .frame(height: 30)
     }
 }
 

@@ -9,6 +9,7 @@ import UIKit
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var videos: [VideoItem] = []
+    @Published private(set) var folders: [VideoFolder] = []
     @Published var isImporting = false
     @Published var importStatus: String?
     @Published var errorMessage: String?
@@ -22,6 +23,7 @@ final class LibraryStore: ObservableObject {
     var thumbnailsDirectory: URL { documentsURL.appendingPathComponent("Thumbnails", isDirectory: true) }
     var subtitlesDirectory: URL { documentsURL.appendingPathComponent("Subtitles", isDirectory: true) }
     private var metadataURL: URL { documentsURL.appendingPathComponent("library.json") }
+    private var foldersURL: URL { documentsURL.appendingPathComponent("folders.json") }
 
     init() {
         for dir in [videosDirectory, thumbnailsDirectory, subtitlesDirectory] {
@@ -56,16 +58,66 @@ final class LibraryStore: ObservableObject {
         videos.first { $0.id == id }
     }
 
+    func folder(withID id: UUID?) -> VideoFolder? {
+        guard let id = id else { return nil }
+        return folders.first { $0.id == id }
+    }
+
+    /// Video's in een map; folderID nil = Library (root).
+    func videos(in folderID: UUID?) -> [VideoItem] {
+        videos.filter { $0.folderID == folderID }
+    }
+
+    /// Aantal video's en totale grootte van een map (nil = Library/root).
+    func folderStats(for folderID: UUID?) -> (count: Int, totalSize: Int64) {
+        let items = videos(in: folderID)
+        return (items.count, items.reduce(0) { $0 + $1.fileSize })
+    }
+
     // MARK: - Laden / bewaren
 
     private func load() {
+        // Mappen staan in een apart bestand; v1-data blijft onaangetast.
+        if let data = try? Data(contentsOf: foldersURL),
+           let decoded = try? JSONDecoder().decode([VideoFolder].self, from: data) {
+            folders = decoded.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        } else {
+            folders = []
+        }
+
         guard let data = try? Data(contentsOf: metadataURL),
               let decoded = try? JSONDecoder().decode([VideoItem].self, from: data) else {
             videos = []
             return
         }
         // Verwijder items waarvan het bestand verdwenen is.
-        videos = decoded.filter { fileManager.fileExists(atPath: videoURL(for: $0).path) }
+        var loaded = decoded.filter { fileManager.fileExists(atPath: videoURL(for: $0).path) }
+        var changed = loaded.count != decoded.count
+
+        // Video's waarvan de map niet (meer) bestaat terug naar de Library.
+        let knownFolderIDs = Set(folders.map { $0.id })
+        for index in loaded.indices {
+            if let folderID = loaded[index].folderID, !knownFolderIDs.contains(folderID) {
+                loaded[index].folderID = nil
+                changed = true
+            }
+        }
+
+        // UUID-titels (uit Foto's/Bestanden) vervangen door een leesbare
+        // naam op basis van de importdatum. Zelf hernoemde titels blijven.
+        var usedTitles = Set(loaded.filter { !$0.hasUUIDTitle }.map { $0.title })
+        for index in loaded.indices where loaded[index].hasUUIDTitle {
+            let title = Self.uniqueTitle(
+                base: Self.displayTitle(for: loaded[index].dateAdded),
+                used: usedTitles
+            )
+            loaded[index].title = title
+            usedTitles.insert(title)
+            changed = true
+        }
+
+        videos = loaded
+        if changed { save() }
     }
 
     private func save() {
@@ -73,11 +125,98 @@ final class LibraryStore: ObservableObject {
         try? data.write(to: metadataURL, options: .atomic)
     }
 
+    private func saveFolders() {
+        guard let data = try? JSONEncoder().encode(folders) else { return }
+        try? data.write(to: foldersURL, options: .atomic)
+    }
+
+    /// Leesbare titel voor een video zonder echte naam, bv.
+    /// "Video 1 jan 2027 19:38".
+    static func displayTitle(for date: Date) -> String {
+        "Video \(Format.dateTime(date))"
+    }
+
+    /// Voorkomt dubbele titels bij meerdere video's in dezelfde minuut:
+    /// "Video …", "Video … (2)", "Video … (3)", …
+    private static func uniqueTitle(base: String, used: Set<String>) -> String {
+        guard used.contains(base) else { return base }
+        var number = 2
+        while used.contains("\(base) (\(number))") { number += 1 }
+        return "\(base) (\(number))"
+    }
+
+    // MARK: - Mappen
+
+    @discardableResult
+    func createFolder(name: String) -> VideoFolder {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = clean.isEmpty ? "New Folder" : clean
+        var unique = base
+        var number = 2
+        while folders.contains(where: { $0.name.localizedCaseInsensitiveCompare(unique) == .orderedSame }) {
+            unique = "\(base) \(number)"
+            number += 1
+        }
+        let folder = VideoFolder(id: UUID(), name: unique, createdAt: Date())
+        folders.append(folder)
+        folders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        saveFolders()
+        return folder
+    }
+
+    func renameFolder(id: UUID, to newName: String) {
+        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let index = folders.firstIndex(where: { $0.id == id }) else { return }
+        folders[index].name = clean
+        folders.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        saveFolders()
+    }
+
+    func renameFolder(_ folder: VideoFolder, to newName: String) {
+        renameFolder(id: folder.id, to: newName)
+    }
+
+    /// Verwijder een map. deleteVideos false: de video's gaan terug naar
+    /// de Library (root); true: de video's worden ook verwijderd.
+    func deleteFolder(id: UUID, deleteVideos: Bool) {
+        guard folders.contains(where: { $0.id == id }) else { return }
+        if deleteVideos {
+            delete(ids: Set(videos(in: id).map { $0.id }))
+        } else {
+            for index in videos.indices where videos[index].folderID == id {
+                videos[index].folderID = nil
+            }
+            save()
+        }
+        folders.removeAll { $0.id == id }
+        saveFolders()
+    }
+
+    func deleteFolder(_ folder: VideoFolder, deleteVideos: Bool) {
+        deleteFolder(id: folder.id, deleteVideos: deleteVideos)
+    }
+
+    /// Verplaats video's naar een map; folderID nil = Library (root).
+    func moveVideos(ids: Set<UUID>, to folderID: UUID?) {
+        guard !ids.isEmpty else { return }
+        // Onbekende map: naar de Library in plaats van nergens.
+        let destination = folder(withID: folderID)?.id
+        var changed = false
+        for index in videos.indices where ids.contains(videos[index].id) {
+            if videos[index].folderID != destination {
+                videos[index].folderID = destination
+                changed = true
+            }
+        }
+        if changed { save() }
+    }
+
     // MARK: - Importeren
 
-    /// Importeer klaargezette bestanden (al gekopieerd naar een tijdelijke map).
+    /// Importeer klaargezette bestanden (al gekopieerd naar een tijdelijke map)
+    /// in de opgegeven map (nil = Library/root).
     /// Niet-afspeelbare formaten worden geweigerd met een Nederlandse melding.
-    func importStagedFiles(_ staged: [(url: URL, title: String)]) async {
+    func importStagedFiles(_ staged: [(url: URL, title: String)], folderID: UUID? = nil) async {
         guard !staged.isEmpty else { return }
         isImporting = true
         var failedNames: [String] = []
@@ -112,18 +251,31 @@ final class LibraryStore: ObservableObject {
             }
 
             let size = (try? fileManager.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
+            let importedAt = Date()
             let cleanTitle = entry.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Geen titel of alleen een UUID (Foto's/Bestanden): leesbare
+            // naam op basis van het importmoment.
+            let title: String
+            if cleanTitle.isEmpty || VideoItem.isUUIDTitle(cleanTitle) {
+                title = Self.uniqueTitle(
+                    base: Self.displayTitle(for: importedAt),
+                    used: Set(videos.map { $0.title })
+                )
+            } else {
+                title = cleanTitle
+            }
             let item = VideoItem(
                 id: id,
-                title: cleanTitle.isEmpty ? "Video" : cleanTitle,
+                title: title,
                 fileName: fileName,
-                dateAdded: Date(),
+                dateAdded: importedAt,
                 duration: probe.duration,
                 fileSize: size,
                 width: probe.width,
                 height: probe.height,
                 lastPosition: 0,
-                subtitleFileName: nil
+                subtitleFileName: nil,
+                folderID: folder(withID: folderID)?.id
             )
             videos.insert(item, at: 0)
             save()
@@ -198,15 +350,23 @@ final class LibraryStore: ObservableObject {
     }
 
     func delete(_ item: VideoItem) {
-        try? fileManager.removeItem(at: videoURL(for: item))
-        try? fileManager.removeItem(at: thumbnailURL(for: item))
-        if let subtitle = subtitleURL(for: item) {
-            try? fileManager.removeItem(at: subtitle)
+        delete(ids: [item.id])
+    }
+
+    /// Verwijder meerdere video's tegelijk (bestanden + metadata).
+    func delete(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        for item in videos where ids.contains(item.id) {
+            try? fileManager.removeItem(at: videoURL(for: item))
+            try? fileManager.removeItem(at: thumbnailURL(for: item))
+            if let subtitle = subtitleURL(for: item) {
+                try? fileManager.removeItem(at: subtitle)
+            }
+            if let subtitle2 = subtitle2URL(for: item) {
+                try? fileManager.removeItem(at: subtitle2)
+            }
         }
-        if let subtitle2 = subtitle2URL(for: item) {
-            try? fileManager.removeItem(at: subtitle2)
-        }
-        videos.removeAll { $0.id == item.id }
+        videos.removeAll { ids.contains($0.id) }
         save()
     }
 
@@ -277,9 +437,7 @@ final class LibraryStore: ObservableObject {
     var watchedVideos: [VideoItem] { videos.filter { $0.watched } }
 
     func deleteWatched() {
-        for item in watchedVideos {
-            delete(item)
-        }
+        delete(ids: Set(watchedVideos.map { $0.id }))
     }
 
     func deleteAll() {
@@ -316,8 +474,9 @@ final class LibraryStore: ObservableObject {
 
     @Published var downloadProgress: Double?
 
-    /// Download een video van een directe link naar de bibliotheek.
-    func downloadVideo(from url: URL) async {
+    /// Download een video van een directe link naar de bibliotheek,
+    /// in de opgegeven map (nil = Library/root).
+    func downloadVideo(from url: URL, folderID: UUID? = nil) async {
         guard downloadProgress == nil else { return }
         downloadProgress = 0
         isImporting = true
@@ -344,7 +503,7 @@ final class LibraryStore: ObservableObject {
             try fileManager.moveItem(at: tempURL, to: staging)
             let title = (suggested as NSString).deletingPathExtension
             downloadProgress = nil
-            await importStagedFiles([(url: staging, title: title.isEmpty ? "Video van URL" : title)])
+            await importStagedFiles([(url: staging, title: title.isEmpty ? "Video van URL" : title)], folderID: folderID)
         } catch {
             downloadProgress = nil
             isImporting = false
