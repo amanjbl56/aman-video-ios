@@ -411,7 +411,7 @@ final class PlayerEngine: NSObject, ObservableObject {
     nonisolated private static func optionDetail(_ option: AVMediaSelectionOption) -> String {
         var parts: [String] = []
         if let subtype = option.mediaSubTypes.first {
-            parts.append(codecName(for: subtype.rawValue))
+            parts.append(codecName(for: subtype.uint32Value))
         }
         if option.hasMediaCharacteristic(.describesMusicAndSoundForAccessibility) {
             parts.append("beschrijvend")
