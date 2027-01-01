@@ -1175,8 +1175,8 @@ private struct ScrubberPill: View {
     @State private var isScrubbing = false
 
     init(engine: PlayerEngine, onInteraction: @escaping () -> Void) {
-        self.engine = engine
-        self.clock = engine.clock
+        _engine = ObservedObject(wrappedValue: engine)
+        _clock = ObservedObject(wrappedValue: engine.clock)
         self.onInteraction = onInteraction
     }
 
