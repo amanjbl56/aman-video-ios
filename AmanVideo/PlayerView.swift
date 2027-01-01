@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVFoundation
 import AVKit
 import MediaPlayer
@@ -570,6 +571,7 @@ struct PlayerView: View {
             .tint(settings.accent.color)
             .onChange(of: settings.hdrPlayback) { _, _ in applyPlaybackOptions() }
 
+            Group {
             panelSectionTitle("Audio")
 
             HStack(spacing: 12) {
@@ -688,6 +690,7 @@ struct PlayerView: View {
                 }
             }
             .padding(.vertical, 6)
+            }
         }
     }
 
@@ -728,6 +731,7 @@ struct PlayerView: View {
                     .padding(.vertical, 4)
             }
 
+            Group {
             panelSectionTitle("Subtitles")
             trackRow(name: "Off", detail: "", selected: engine.selectedSubtitleIndex < 0 && !engine.hasSubtitles) {
                 engine.selectSubtitle(index: -1)
@@ -779,6 +783,7 @@ struct PlayerView: View {
                 }
                 .tint(settings.accent.color)
                 .padding(.vertical, 4)
+            }
             }
         }
     }

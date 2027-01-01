@@ -178,8 +178,6 @@ enum SubtitleColorChoice: String, CaseIterable, Identifiable {
         case .groen: return "Green"
         case .oranje: return "Orange"
         case .roze: return "Pink"
-        case .cyaan: return "Cyan"
-        case .geel: return "Yellow"
         }
     }
     var color: Color {
@@ -241,6 +239,8 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         case .groen: return "Green"
         case .oranje: return "Orange"
         case .roze: return "Pink"
+        case .cyaan: return "Cyan"
+        case .geel: return "Yellow"
         }
     }
     var color: Color {

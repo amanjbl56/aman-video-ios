@@ -105,6 +105,7 @@ struct SettingsView: View {
                         SettingsRow(icon: "captions.bubble.fill", color: .green,
                                     title: "Subtitle Customization", value: settings.subtitlesEnabled ? "On" : "Off")
                     }
+                    Group {
                     Toggle(isOn: $settings.enhancedQuality) {
                         SettingsRow(icon: "sparkles.tv", color: .indigo,
                                     title: "Enhanced Quality", value: "")
@@ -116,6 +117,7 @@ struct SettingsView: View {
                     Toggle(isOn: $settings.autoPiP) {
                         SettingsRow(icon: "pip", color: .gray,
                                     title: "Auto Picture in Picture", value: "")
+                    }
                     }
                 } header: {
                     Text("PLAYBACK")
