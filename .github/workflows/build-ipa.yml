@@ -1,0 +1,61 @@
+name: Bouw ongetekende IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Code ophalen
+        uses: actions/checkout@v4
+
+      - name: App-icoon herstellen
+        run: |
+          base64 -D -i AmanVideo/Assets.xcassets/AppIcon.appiconset/icon-1024.png.b64 \
+            -o AmanVideo/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          ls -lh AmanVideo/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+      - name: XcodeGen installeren
+        run: brew install xcodegen
+
+      - name: Xcode-project genereren
+        run: xcodegen generate
+
+      - name: App bouwen (zonder ondertekening)
+        run: |
+          xcodebuild \
+            -project AmanVideo.xcodeproj \
+            -scheme AmanVideo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: IPA verpakken
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/AmanVideo.app Payload/
+          zip -r AmanVideo-unsigned.ipa Payload
+          ls -lh AmanVideo-unsigned.ipa
+
+      - name: IPA als artifact uploaden
+        uses: actions/upload-artifact@v4
+        with:
+          name: AmanVideo-unsigned-ipa
+          path: AmanVideo-unsigned.ipa
+
+      - name: IPA als release publiceren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ipa-${{ github.run_number }}" AmanVideo-unsigned.ipa \
+            --title "Aman Video IPA (build ${{ github.run_number }})" \
+            --notes "Ongetekende IPA. Onderteken met je eigen Apple Developer-certificaat en installeer op je iPhone."
