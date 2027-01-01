@@ -166,11 +166,11 @@ struct CastSheetView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                     Slider(
-                        value: Binding(
+                        value: Binding<Double>(
                             get: { isScrubbing ? scrubValue : cast.position },
                             set: { scrubValue = $0 }
                         ),
-                        in: 0...max(cast.duration, 1)
+                        in: 0.0...max(cast.duration, 1.0)
                     ) { editing in
                         if editing {
                             isScrubbing = true
@@ -212,7 +212,7 @@ struct CastSheetView: View {
                     HStack(spacing: 10) {
                         Image(systemName: "speaker.fill")
                             .foregroundStyle(.secondary)
-                        Slider(value: $volumeValue, in: 0...100) { editing in
+                        Slider(value: $volumeValue, in: 0.0...100.0) { editing in
                             if !editing {
                                 Task { await cast.setVolume(volumeValue) }
                             }

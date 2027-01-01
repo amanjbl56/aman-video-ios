@@ -82,7 +82,7 @@ struct SettingsView: View {
                         Text("Playback Speed")
                         Spacer()
                         Picker("", selection: $settings.defaultSpeed) {
-                            ForEach([0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0], id: \.self) { speed in
+                            ForEach([0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0] as [Double], id: \.self) { speed in
                                 Text(Format.speed(speed)).tag(speed)
                             }
                         }
@@ -93,7 +93,7 @@ struct SettingsView: View {
                         Text("Skip Interval")
                         Spacer()
                         Picker("", selection: $settings.skipInterval) {
-                            ForEach([5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0], id: \.self) { interval in
+                            ForEach([5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0] as [Double], id: \.self) { interval in
                                 Text("\(Int(interval)) s").tag(interval)
                             }
                         }

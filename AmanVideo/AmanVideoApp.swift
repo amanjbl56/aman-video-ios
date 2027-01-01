@@ -17,23 +17,23 @@ struct AmanVideoApp: App {
                 .tint(settings.accent.color)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .onAppear {
-                    engine.urlProvider = { [weak store] item in
-                        store?.videoURL(for: item) ?? URL(fileURLWithPath: "/dev/null")
+                    engine.urlProvider = { [weak capturedStore = store] item in
+                        capturedStore?.videoURL(for: item) ?? URL(fileURLWithPath: "/dev/null")
                     }
-                    engine.subtitleURLProvider = { [weak store] item in
-                        store?.subtitleURL(for: item)
+                    engine.subtitleURLProvider = { [weak capturedStore = store] item in
+                        capturedStore?.subtitleURL(for: item)
                     }
-                    engine.subtitle2URLProvider = { [weak store] item in
-                        store?.subtitle2URL(for: item)
+                    engine.subtitle2URLProvider = { [weak capturedStore = store] item in
+                        capturedStore?.subtitle2URL(for: item)
                     }
-                    engine.onPositionUpdate = { [weak store] itemID, seconds in
-                        store?.updatePosition(itemID: itemID, seconds: seconds)
+                    engine.onPositionUpdate = { [weak capturedStore = store] itemID, seconds in
+                        capturedStore?.updatePosition(itemID: itemID, seconds: seconds)
                     }
-                    cast.urlProvider = { [weak store] item in
-                        store?.videoURL(for: item) ?? URL(fileURLWithPath: "/dev/null")
+                    cast.urlProvider = { [weak capturedStore = store] item in
+                        capturedStore?.videoURL(for: item) ?? URL(fileURLWithPath: "/dev/null")
                     }
-                    cast.onPositionUpdate = { [weak store] itemID, seconds in
-                        store?.updatePosition(itemID: itemID, seconds: seconds)
+                    cast.onPositionUpdate = { [weak capturedStore = store] itemID, seconds in
+                        capturedStore?.updatePosition(itemID: itemID, seconds: seconds)
                     }
                 }
         }

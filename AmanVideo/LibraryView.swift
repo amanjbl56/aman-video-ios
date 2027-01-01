@@ -125,7 +125,7 @@ struct LibraryView: View {
                         engine.startRemote(url: remote.url, title: remote.title)
                     }
             }
-            .alert("Importeren", isPresented: Binding(
+            .alert("Importeren", isPresented: Binding<Bool>(
                 get: { store.errorMessage != nil },
                 set: { if !$0 { store.errorMessage = nil } }
             )) {
@@ -133,7 +133,7 @@ struct LibraryView: View {
             } message: {
                 Text(store.errorMessage ?? "")
             }
-            .alert("Hernoemen", isPresented: Binding(
+            .alert("Hernoemen", isPresented: Binding<Bool>(
                 get: { renameItem != nil },
                 set: { if !$0 { renameItem = nil } }
             )) {
@@ -148,7 +148,7 @@ struct LibraryView: View {
             }
             .confirmationDialog(
                 "Video verwijderen?",
-                isPresented: Binding(
+                isPresented: Binding<Bool>(
                     get: { deleteItem != nil },
                     set: { if !$0 { deleteItem = nil } }
                 ),

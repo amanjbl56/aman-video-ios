@@ -182,7 +182,7 @@ struct PlayerView: View {
                 CastSheetView(item: item)
             }
         }
-        .sheet(item: Binding(
+        .sheet(item: Binding<SubtitleImportTarget?>(
             get: { subtitleImportSecond.map { SubtitleImportTarget(second: $0) } },
             set: { subtitleImportSecond = $0?.second }
         )) { target in
@@ -260,7 +260,7 @@ struct PlayerView: View {
 
     // MARK: - Bediening (glazen pillen)
 
-    private var glassPill: some ShapeStyle {
+    private var glassPill: Color {
         Color.white.opacity(0.14)
     }
 
@@ -618,7 +618,7 @@ struct PlayerView: View {
                     .foregroundStyle(.white)
                 Spacer()
                 Menu {
-                    ForEach([1.0, 1.25, 1.5, 1.75, 2.0], id: \.self) { boost in
+                    ForEach([1.0, 1.25, 1.5, 1.75, 2.0] as [Double], id: \.self) { boost in
                         Button {
                             settings.audioBoost = boost
                             applyPlaybackOptions()
