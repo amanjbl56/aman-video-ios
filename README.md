@@ -161,3 +161,7 @@ aman-video-ios/
 > Bouwnotitie (1 januari 2027): compileerfouten in v1 hersteld (exhaustieve
 > switch, ontbrekende Combine/UIKit-imports, ViewBuilder-groepering en het
 > app-icoon-formaat); versie blijft 1.0 (build 1).
+>
+> Bouwnotitie (1 januari 2027, 18:22): runs 2 en 3 kregen geen
+> macOS-runner (GitHub-capaciteit) en hebben niet gecompileerd; opnieuw
+> bouwen met dezelfde gerepareerde code.
